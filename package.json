@@ -1,0 +1,31 @@
+{
+  "name": "cabinet-designer",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "node test/fe.test.mjs && node build.mjs --entry=test/cabinet.test.mjs --out=dist/cab.test.mjs && node dist/cab.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AlastairShipman1/Cadviewertemp.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "bugs": {
+    "url": "https://github.com/AlastairShipman1/Cadviewertemp/issues"
+  },
+  "homepage": "https://github.com/AlastairShipman1/Cadviewertemp#readme",
+  "dependencies": {
+    "three": "^0.181.0",
+    "three-bvh-csg": "^0.0.19",
+    "three-mesh-bvh": "^0.10.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  },
+  "private": true
+}

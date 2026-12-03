@@ -1,0 +1,12 @@
+import { cabinetDoc } from '../src/model/cabinet.js';
+import { buildInput } from '../src/fe/run.js';
+import { analyze } from '../src/fe/analysis.js';
+import { moveFace } from '../src/model/ops.js';
+const doc = cabinetDoc();
+doc.fe.h = 75;
+const r0 = analyze(buildInput(doc));
+console.log('base', r0.maxDisp.toFixed(4), r0.warnings, r0.stats.ms);
+const tv = doc.parts.find(p => p.name.startsWith('TV shelf'));
+moveFace(doc, tv.id, 2, 1, 255, true);
+const r = analyze(buildInput(doc));
+console.log('thick', r.maxDisp.toFixed(4), r.warnings, r.stats.ms);
