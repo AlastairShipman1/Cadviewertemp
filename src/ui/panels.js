@@ -47,7 +47,7 @@ export function mountTabs(app) {
   const mq = matchMedia('(max-width: 820px)');
   const place = () => {
     const tree = document.getElementById('treeHost');
-    if (mq.matches && app.state.tab === 'parts') document.getElementById('panelHost').appendChild(tree);
+    if (mq.matches && app.state.tab === 'parts') { const h = document.getElementById('panelHost'); if (tree.parentElement !== h) { h.innerHTML = ''; h.appendChild(tree); } }
     else document.getElementById('left').appendChild(tree);
     if (!mq.matches && app.state.tab === 'parts') { app.state.tab = 'inspect'; renderTabs(app); renderPanel(app); }
   };
@@ -84,7 +84,7 @@ export function renderTree(app) {
     const off = hidden.has(g);
     html += `<div class="grp"><div class="grp-h" data-g="${g}"><button class="eye" type="button" data-geye="${g}" title="${off ? 'Show' : 'Hide'} ${esc(GROUPS[g].label)}">${off ? ICONS.eyeOff : ICONS.eye}</button><span>${esc(GROUPS[g].label)}</span><span class="n">${list.length}</span></div>`;
     for (const p of list) {
-      html += `<div class="row${sel.has(p.id) ? ' sel' : ''}${p.hidden || off ? ' dim' : ''}" data-id="${p.id}"><span class="sw" style="background:${esc(partColor(p))}"></span><span class="nm" title="${esc(p.name)}">${esc(p.name)}</span>${p.locked ? `<span class="muted" title="Locked">${ICONS.lock.replace('<svg', '<svg width="13" height="13"')}</span>` : ''}<button class="eye" type="button" data-eye="${p.id}" title="${p.hidden ? 'Show' : 'Hide'}">${p.hidden ? ICONS.eyeOff : ICONS.eye}</button></div>`;
+      html += `<div class="row${sel.has(p.id) ? ' sel' : ''}${p.hidden || off ? ' faded' : ''}" data-id="${p.id}"><span class="sw" style="background:${esc(partColor(p))}"></span><span class="nm" title="${esc(p.name)}">${esc(p.name)}</span>${p.locked ? `<span class="muted" title="Locked">${ICONS.lock.replace('<svg', '<svg width="13" height="13"')}</span>` : ''}<button class="eye" type="button" data-eye="${p.id}" title="${p.hidden ? 'Show' : 'Hide'}">${p.hidden ? ICONS.eyeOff : ICONS.eye}</button></div>`;
     }
     html += '</div>';
   }
@@ -117,7 +117,7 @@ export function renderPanel(app, light) {
   const tab = app.state.tab;
   if (light && tab !== 'inspect') return;
   if (tab === 'parts') { app.placeTree && app.placeTree(); return; }
-  app.placeTree && app.placeTree();
+  if (document.getElementById('treeHost').parentElement === host) document.getElementById('left').appendChild(document.getElementById('treeHost'));
   if (tab === 'inspect') return renderInspector(app, host);
   if (tab === 'analysis') return renderAnalysis(app, host);
   if (tab === 'versions') return renderVersions(app, host);
@@ -497,7 +497,21 @@ function renderCutList(app, host) {
 function copy(app, text, msg) {
   navigator.clipboard.writeText(text).then(() => app.toast(msg), () => showText(app, 'Copy this text', text));
 }
+const OK_EXT = /\.(txt|json|md|csv|html|svg)$/i;
+let dlNs;
 function download(app, name, text, type) {
+  // Inside a Claude artifact, files go through the platform's downloads capability.
+  const c = window.claude;
+  if (c && typeof c.use === 'function') {
+    if (!OK_EXT.test(name)) name += '.txt';
+    (dlNs || (dlNs = c.use('downloads'))).then(ns => {
+      if (!ns) return showText(app, name, text);
+      ns.save({ filename: name, data: text }).then(
+        r => { if (r && r.status === 'saved') app.toast('Saved ' + name); },
+        e => { if (!e || e.code !== 'declined') showText(app, name, text); });
+    }, () => showText(app, name, text));
+    return;
+  }
   try {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([text], { type }));
@@ -537,6 +551,7 @@ function renderFile(app, host) {
     <div class="btns"><button type="button" id="fLoad">Open pasted design</button><label class="fld" style="flex:1"><span>or choose a file</span><input type="file" id="fFile" accept=".json,application/json"></label></div>
     <h3>Export</h3>
     <div class="btns"><button type="button" id="fScad">Copy OpenSCAD</button><button type="button" id="fScadD">Download .scad</button></div>
+    <p class="small muted">Inside Claude the OpenSCAD file is saved as <code>.scad.txt</code>: remove the <code>.txt</code> before opening it.</p>
     <h3>Start again</h3>
     <div class="btns"><button type="button" id="fReset">Reload the original TV cabinet</button><button type="button" id="fNew">Blank design</button></div>
     <p class="small muted">Both can be undone with Ctrl+Z.</p>`;

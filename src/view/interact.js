@@ -1,6 +1,6 @@
 // Pointer interaction: selection, drag handles, placement tools, measure and split.
 import * as THREE from 'three';
-import { bbox, clone, round } from '../model/doc.js';
+import { bbox, clone, round, isBoard } from '../model/doc.js';
 import { moveParts, moveFace, smartPlace, split } from '../model/ops.js';
 
 const AXIS_COLOR = [0xd1452f, 0x2f9e8f, 0x1f5fa8];
@@ -79,7 +79,12 @@ export class Interact {
   }
   scaleHandles() {
     const coarse = matchMedia('(pointer: coarse)').matches;
+    const dir = new THREE.Vector3();
+    this.vp.camera.getWorldDirection(dir);
+    dir.transformDirection(new THREE.Matrix4().copy(this.vp.root.matrixWorld).invert());
     for (const h of this.handles) {
+      // axis handles pointing at the viewer cannot be dragged sensibly: hide them
+      if (h.userData.axis !== undefined) h.visible = Math.abs(dir.getComponent(h.userData.axis)) < 0.92;
       const k = this.vp.mmPerPx(h.position.toArray()) * (coarse ? 1.6 : 1);
       const u = h.userData;
       if (u.kind === 'face') {
@@ -95,7 +100,7 @@ export class Interact {
   pickHandle(ev) {
     if (!this.handles.length) return null;
     this.vp.ray.setFromCamera(this.vp.ndc(ev), this.vp.camera);
-    const hits = this.vp.ray.intersectObjects(this.handles, false);
+    const hits = this.vp.ray.intersectObjects(this.handles.filter(h => h.visible), false);
     return hits.length ? hits[0].object : null;
   }
 
@@ -106,7 +111,7 @@ export class Interact {
     this.down = { x: ev.clientX, y: ev.clientY, t: performance.now() };
     if (app.state.tool === 'select' && !app.state.feView) {
       const h = this.pickHandle(ev);
-      if (h) { this.startDrag(ev, h.userData); return !!this.drag; }
+      if (h) { this.startDrag(ev, h.userData); if (this.drag) return true; }
       // press on an already-selected part: drag it
       const hit = this.vp.pick(ev);
       if (hit && app.state.selection.includes(hit.id) && !app.byId(hit.id)?.locked) { this.startDrag(ev, { kind: 'body', base: hit.point, normal: hit.normal }); return !!this.drag; }
@@ -141,7 +146,7 @@ export class Interact {
       return;
     }
     this.vp.canvas.style.cursor = 'crosshair';
-    const hit = this.vp.pick(ev, id => { const p = app.byId(id); return p && p.op !== 'cut' && p.group !== 'load'; });
+    const hit = this.vp.pick(ev, id => { const p = app.byId(id); return p && p.op !== 'cut' && (tool === 'measure' || isBoard(p)); });
     this.clearPreview();
     if (!hit) { app.hint(TOOL_HINT[tool] || ''); return; }
     if (tool === 'measure') {

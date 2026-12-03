@@ -126,7 +126,7 @@ export class Viewport {
       }
       if (entry.mesh.geometry !== geom) { entry.mesh.geometry = geom; entry.edges.geometry = p.kind === 'path' ? new THREE.BufferGeometry() : edgesFor(geom); }
       entry.mesh.material = mat;
-      entry.mesh.visible = visible;
+      entry.mesh.visible = visible && !(state.feView && isBoard(p));
       entry.mesh.castShadow = !(p.op === 'cut' || p.group === 'load' || this.xray);
       entry.edges.visible = p.kind !== 'path' && !faded;
     }
@@ -268,15 +268,27 @@ export class Viewport {
 
   // ---------- HTML labels anchored to document points ----------
   setLabels(list) {
-    for (const l of this.labels) l.el.remove();
+    for (const l of this.labels) if (l.el.parentNode) l.el.parentNode.removeChild(l.el);
     this.labels = list;
     for (const l of list) this.overlay.appendChild(l.el);
     this.placeLabels();
   }
   placeLabels() {
+    const placed = [];
+    const ctr = this.labelCenter ? this.screen(this.labelCenter) : null;
     for (const l of this.labels) {
       const s = this.screen(l.at);
-      l.el.style.transform = `translate(${s.x}px, ${s.y}px) translate(-50%, -50%)`;
+      const w = l.el.offsetWidth || 40, h = l.el.offsetHeight || 18;
+      let x = s.x + (l.dx || 0), y = s.y + (l.dy || 0);
+      for (let k = 0; k < 6; k++) {
+        const hit = placed.find(p => Math.abs(p.x - x) < (p.w + w) / 2 + 2 && Math.abs(p.y - y) < (p.h + h) / 2 + 1);
+        if (!hit) break;
+        // push away from the selected part so tags never sit on it
+        const up = ctr ? y <= ctr.y : false;
+        y = up ? hit.y - (hit.h + h) / 2 - 2 : hit.y + (hit.h + h) / 2 + 2;
+      }
+      placed.push({ x, y, w, h });
+      l.el.style.transform = `translate(${x}px, ${y}px) translate(-50%, -50%)`;
       l.el.style.visibility = s.behind ? 'hidden' : '';
     }
   }

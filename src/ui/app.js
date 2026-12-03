@@ -199,16 +199,20 @@ export class App {
     if (this.state.showDims && this.state.tool === 'select' && parts.length === 1 && !this.state.feView && parts[0].kind !== 'path') {
       const P = parts[0];
       const b = bbox(P);
+      this.vp.labelCenter = b.min.map((v, i) => (v + b.max[i]) / 2);
       // sizes along the three edges nearest the viewer
       for (let a = 0; a < 3; a++) {
         const c = b.min.map((v, i) => (v + b.max[i]) / 2);
         const at = [[c[0], b.min[1], b.max[2]], [b.max[0], c[1], b.max[2]], [b.max[0], b.min[1], c[2]]][a];
         const len = round(b.max[a] - b.min[a]);
-        labels.push(this.dimLabel(`${['W', 'D', 'H'][a]} ${len}`, at, 'size', len, v => {
+        const lab = this.dimLabel(`${['W', 'D', 'H'][a]} ${len}`, at, 'size', len, v => {
           this.checkpoint();
-          const m = moveFace(this.doc, P.id, a, 1, v - len, this.state.connected);
+          moveFace(this.doc, P.id, a, 1, v - len, this.state.connected);
           this.changed();
-        }));
+        });
+        // keep size tags off the part itself so it can still be grabbed
+        Object.assign(lab, [{ dy: -22 }, { dx: 44, dy: -22 }, { dx: 48 }][a]);
+        labels.push(lab);
       }
       if (!P.locked) for (const g of gaps(this.doc, P)) {
         const a = g.axis;
@@ -243,7 +247,10 @@ export class App {
       el.textContent = '';
       el.appendChild(inp);
       inp.focus(); inp.select();
+      let finished = false;
       const done = ok => {
+        if (finished) return;
+        finished = true;
         if (ok) { const v = Panels.evalExpr(inp.value); if (v !== null && v !== value) return onSet(v); }
         this.refreshDims();
       };
@@ -285,8 +292,8 @@ export class App {
       mk(`${ICONS[t.id] || ''}<span>${t.label}</span><kbd>${t.key}</kbd>`, `${t.label} (${t.key})`, () => this.setTool(t.id), t.id);
     }
     sep();
-    this.btnUndo = mk(`${ICONS.undo}<span>Undo</span>`, 'Undo (Ctrl+Z)', () => this.doUndo());
-    this.btnRedo = mk(`${ICONS.redo}<span>Redo</span>`, 'Redo (Ctrl+Shift+Z)', () => this.doRedo());
+    this.btnUndo = mk(`${ICONS.undo}<span class="opt">Undo</span>`, 'Undo (Ctrl+Z)', () => this.doUndo());
+    this.btnRedo = mk(`${ICONS.redo}<span class="opt">Redo</span>`, 'Redo (Ctrl+Shift+Z)', () => this.doRedo());
     sep();
     this.btnAnalyse = mk(`${ICONS.analyse}<span>Analyse</span>`, 'Run the structural analysis', () => { this.state.tab = 'analysis'; Panels.renderPanel(this); Panels.renderTabs(this); this.runFE(); });
   }
