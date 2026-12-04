@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { GROUPS, bbox, clone, fmtSize, partColor, isBoard, round, makePart, emptyDoc, defaultFE, newId } from '../model/doc.js';
 import { MATERIALS, MATERIAL_KEYS } from '../fe/materials.js';
 import { moveParts, moveFace, merge, group, ungroup, distribute, mirror, rotate90, duplicate, byId } from '../model/ops.js';
-import { cabinetDoc } from '../model/cabinet.js';
+import { cabinetDoc, parseDesign } from '../model/cabinet.js';
 import { toScad, cutList, cutListCSV } from '../model/export.js';
 import { colormap } from '../view/viewport.js';
 import { ICONS } from './icons.js';
@@ -547,8 +547,8 @@ function renderFile(app, host) {
     <p class="small muted" style="margin:0 0 8px">The design saves itself in this browser as you work. To keep it elsewhere, copy or download the design file.</p>
     <div class="btns"><button type="button" id="fCopy">Copy design file</button><button type="button" id="fDown">Download design file</button></div>
     <h3>Open a design</h3>
-    <textarea id="fPaste" placeholder="Paste a design file here"></textarea>
-    <div class="btns"><button type="button" id="fLoad">Open pasted design</button><label class="fld" style="flex:1"><span>or choose a file</span><input type="file" id="fFile" accept=".json,application/json"></label></div>
+    <textarea id="fPaste" placeholder="Paste a design file, or the whole source of a TV cabinet viewer page"></textarea>
+    <div class="btns"><button type="button" id="fLoad">Open pasted design</button><label class="fld" style="flex:1"><span>or choose a file</span><input type="file" id="fFile" accept=".json,.html,.htm,.txt"></label></div>
     <h3>Export</h3>
     <div class="btns"><button type="button" id="fScad">Copy OpenSCAD</button><button type="button" id="fScadD">Download .scad</button></div>
     <p class="small muted">Inside Claude the OpenSCAD file is saved as <code>.scad.txt</code>: remove the <code>.txt</code> before opening it.</p>
@@ -562,10 +562,10 @@ function renderFile(app, host) {
   $('fDown').addEventListener('click', () => download(app, fname() + '.json', json(), 'application/json'));
   $('fScad').addEventListener('click', () => copy(app, toScad(app.doc), 'OpenSCAD copied'));
   $('fScadD').addEventListener('click', () => download(app, fname() + '.scad', toScad(app.doc), 'text/plain'));
-  $('fLoad').addEventListener('click', () => { try { loadDoc(app, JSON.parse($('fPaste').value)); app.toast('Design opened'); } catch (e) { app.toast('That is not a design file'); } });
+  $('fLoad').addEventListener('click', () => { try { loadDoc(app, parseDesign($('fPaste').value)); app.toast('Design opened'); } catch (e) { app.toast('That is not a design file'); } });
   $('fFile').addEventListener('change', async e => {
     const f = e.target.files[0]; if (!f) return;
-    try { loadDoc(app, JSON.parse(await f.text())); app.toast('Design opened'); } catch { app.toast('That is not a design file'); }
+    try { loadDoc(app, parseDesign(await f.text())); app.toast('Design opened'); } catch { app.toast('That is not a design file'); }
   });
   $('fReset').addEventListener('click', () => { loadDoc(app, cabinetDoc()); app.toast('Original cabinet loaded'); });
   $('fNew').addEventListener('click', () => {
