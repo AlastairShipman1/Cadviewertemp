@@ -247,6 +247,29 @@ export class Viewport {
     this.controls.update();
     this.wall.visible = dir !== 'back';
   }
+  /** A JPEG data URL of the model from one direction, on white, without room, grid, handles or marks. */
+  snapshot(box, dir, w, h) {
+    const r = this.renderer, cam = this.camera;
+    const saved = { pos: cam.position.clone(), target: this.controls.target.clone(), pr: r.getPixelRatio(), bg: this.scene.background,
+      vis: [this.room, this.grid, this.helpers, this.marks].map(o => o.visible), wall: this.wall.visible };
+    try {
+      r.setPixelRatio(1);
+      r.setSize(w, h, false);
+      cam.aspect = w / h; cam.updateProjectionMatrix();
+      this.scene.background = new THREE.Color(0xffffff);
+      for (const o of [this.room, this.grid, this.helpers, this.marks]) o.visible = false;
+      this.frame(box, dir);
+      r.render(this.scene, cam);
+      return this.canvas.toDataURL('image/jpeg', 0.88);
+    } finally {
+      this.scene.background = saved.bg;
+      [this.room, this.grid, this.helpers, this.marks].forEach((o, i) => { o.visible = saved.vis[i]; });
+      this.wall.visible = saved.wall;
+      r.setPixelRatio(saved.pr);
+      this.resize();
+      cam.position.copy(saved.pos); this.controls.target.copy(saved.target); cam.lookAt(saved.target); this.controls.update();
+    }
+  }
   setRoom(doc) {
     let max = [0, 0, 0], min = [0, 0, 0];
     for (const p of doc.parts) if (isBoard(p)) { const b = bbox(p); max = max.map((v, i) => Math.max(v, b.max[i])); min = min.map((v, i) => Math.min(v, b.min[i])); }

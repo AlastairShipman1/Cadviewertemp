@@ -13,11 +13,12 @@ const part = n => page.evaluate(n => { const p = app.doc.parts.find(p => p.name 
 const hover = async pt => { await page.mouse.move(pt.x, pt.y); await page.waitForTimeout(100); await page.mouse.move(pt.x + 1, pt.y); await page.waitForTimeout(250); };
 await page.click('button[data-view="front"]'); await page.waitForTimeout(300);
 // select column R shelf 1 by clicking it in the viewport
-let pt = await screenOf([1549, 0, 1333]);
+let pt = await screenOf([1596, 220, 1333]);
 await page.mouse.click(pt.x, pt.y); await page.waitForTimeout(300);
 console.log('selected', await page.evaluate(() => app.state.selection.map(id => app.byId(id).name)));
+await page.keyboard.press('Shift+F'); await page.waitForTimeout(600);
 // body drag down 40px (grab away from the dimension tags)
-pt = await screenOf([1490, 0, 1333]);
+pt = await screenOf([1534, 220, 1333]);
 await page.mouse.move(pt.x, pt.y); await page.mouse.down();
 for (let i = 1; i <= 8; i++) { await page.mouse.move(pt.x, pt.y + i * 5); await page.waitForTimeout(25); }
 await page.mouse.up(); await page.waitForTimeout(200);
@@ -29,34 +30,35 @@ const gapBtn = (await page.$$('#overlay .dim.z'))[0];
 await gapBtn.click(); await page.waitForTimeout(100);
 await page.keyboard.press('Control+a'); await page.keyboard.type('250'); await page.keyboard.press('Enter'); await page.waitForTimeout(250);
 console.log('after gap edit', await part('Column R shelf 1'), await page.$$eval('#overlay .dim', els => els.map(e => e.textContent)));
+await page.click('button[data-view="front"]'); await page.waitForTimeout(300);
 // corner drag on Side R
-await page.evaluate(() => app.select([app.doc.parts.find(p => p.name === 'Side R').id]));
+await page.evaluate(() => app.select([app.doc.parts.find(p => p.name === 'Side R (upper)').id]));
 await page.waitForTimeout(200);
 const c = await page.evaluate(() => { const h = app.interact.handles.find(h => h.userData.kind === 'corner' && h.userData.sides.join() === '1,-1,1'); const s = app.vp.screen(h.position.toArray()); const r = app.vp.canvas.getBoundingClientRect(); return { x: s.x + r.left, y: s.y + r.top }; });
 await page.mouse.move(c.x, c.y); await page.mouse.down();
 for (let i = 1; i <= 8; i++) { await page.mouse.move(c.x + i * 4, c.y - i * 3); await page.waitForTimeout(25); }
 await page.screenshot({ path: out + '/20-corner.png' });
 await page.mouse.up(); await page.waitForTimeout(200);
-console.log('after corner', await part('Side R'), await part('Top panel'));
+console.log('after corner', await part('Side R (upper)'), await part('Top panel'));
 await page.keyboard.press('Control+z'); await page.waitForTimeout(200);
-console.log('after undo', await part('Side R'));
+console.log('after undo', await part('Side R (upper)'));
 // hole tool on the TV shelf top
 await page.click('button[data-view="iso"]'); await page.waitForTimeout(300);
 await page.keyboard.press('h');
-await hover(await screenOf([1300, 120, 984]));
+await hover(await screenOf([1300, 300, 984]));
 console.log('hint', await page.textContent('#hint'));
-pt = await screenOf([1300, 120, 984]);
+pt = await screenOf([1300, 300, 984]);
 await page.mouse.click(pt.x + 1, pt.y); await page.waitForTimeout(400);
 console.log('hole', await page.evaluate(() => { const p = app.byId(app.state.selection[0]); return [p.name, p.pos, p.size, p.axis]; }));
 // beam on the back panel in the TV bay
 await page.keyboard.press('b');
-pt = await screenOf([825, 364, 1600]);
+pt = await screenOf([1450, 461, 1600]);
 await hover(pt);
 console.log('hint', await page.textContent('#hint'));
 await page.mouse.click(pt.x + 1, pt.y); await page.waitForTimeout(300);
 await page.screenshot({ path: out + '/21-beam.png' });
 await page.keyboard.press('d');
-await hover(await screenOf([700, 364, 1500]));
+await hover(await screenOf([1450, 461, 1200]));
 console.log('hint', await page.textContent('#hint'));
 console.log('errors', errs);
 await browser.close();

@@ -1,3 +1,4 @@
+import { panelSchedule, isPanel } from '../export/panels.js';
 // Exports: OpenSCAD source and a cut list.
 import { bbox, isBoard } from './doc.js';
 import { MATERIALS } from '../fe/materials.js';
@@ -32,9 +33,11 @@ export function toScad(doc) {
 }
 
 export function cutList(doc) {
+  // sheet panels as the joinery pack lists them (L-shaped boards joined, identical panels grouped)
+  const out = panelSchedule(doc).map(g => ({ mat: g.matName, L: Math.max(g.Lu, g.Lv), W: Math.min(g.Lu, g.Lv), T: g.T, qty: g.qty, names: g.names, id: g.id }));
   const rows = new Map();
   for (const p of doc.parts) {
-    if (!isBoard(p) || p.kind !== 'box') continue;
+    if (!isBoard(p) || p.kind !== 'box' || isPanel(p)) continue;
     const d = p.size.slice().sort((a, b) => b - a);
     const mat = (MATERIALS[p.material] || {}).name || p.material;
     const key = `${mat}|${d.join('x')}`;
@@ -42,7 +45,7 @@ export function cutList(doc) {
     r.qty++; r.names.push(p.name);
     rows.set(key, r);
   }
-  return [...rows.values()].sort((a, b) => a.mat.localeCompare(b.mat) || b.T - a.T || b.L - a.L);
+  return [...out, ...[...rows.values()].sort((a, b) => a.mat.localeCompare(b.mat) || b.T - a.T || b.L - a.L)];
 }
 export function cutListCSV(doc) {
   const rows = cutList(doc);

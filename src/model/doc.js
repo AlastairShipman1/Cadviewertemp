@@ -66,7 +66,8 @@ export function translate(p, d) {
 export const round = v => Math.round(v * 100) / 100;
 
 export function isBoard(p) { return p.op === 'solid' && p.kind !== 'path' && p.group !== 'reference' && p.group !== 'load' && p.group !== 'service'; }
-export function isRider(p) { return p.op === 'solid' && (p.group === 'reference' || p.group === 'load' || p.group === 'service' || p.kind === 'path'); }
+// riders follow the part they sit on or are applied to and never hold a neighbour in place (items, cables, mouldings)
+export function isRider(p) { return p.op === 'solid' && (p.group === 'reference' || p.group === 'load' || p.group === 'service' || p.kind === 'path' || p.kind === 'profile'); }
 
 export function partColor(p) {
   if (p.color) return p.color;

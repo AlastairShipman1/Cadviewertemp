@@ -48,9 +48,22 @@ class Mover {
       const qb = bbox(Q);
       if (Q.op === 'cut') {
         if ([0, 1, 2].every(i => qb.min[i] >= pb.min[i] - 2 && qb.max[i] <= pb.max[i] + 2)) this.moveWhole(Q, a, d);
+      } else if (!isRider(Q) && Q.kind !== 'path' && [0, 1, 2].every(i => qb.min[i] >= pb.min[i] - 0.01 && qb.max[i] <= pb.max[i] + 0.01)) {
+        this.moveWhole(Q, a, d); // embedded in this part (e.g. a steel leg let into a rebate)
       } else if (isRider(Q) && Math.abs(qb.min[2] - pb.max[2]) <= TOL && overlapsOn(pb, qb, [0, 1])) {
         this.moveWhole(Q, a, d);
       }
+    }
+    // applied mouldings touching this part, even only along an edge: a run along the move stretches at
+    // the end nearest this part; any other run moves with it
+    for (const Q of this.doc.parts) {
+      if (Q.kind !== 'profile' || this.visited.has(Q.id) || Q.locked) continue;
+      const qb = bbox(Q);
+      if (![0, 1, 2].every(i => qb.min[i] <= pb.max[i] + TOL && qb.max[i] >= pb.min[i] - TOL)) continue;
+      if (Q.profile && Q.profile.run === a) {
+        const side = (qb.min[a] + qb.max[a]) / 2 < (pb.min[a] + pb.max[a]) / 2 ? 1 : -1;
+        this.moveFace(Q, a, side, d);
+      } else this.moveWhole(Q, a, d);
     }
   }
   moveFace(P, a, side, d) {

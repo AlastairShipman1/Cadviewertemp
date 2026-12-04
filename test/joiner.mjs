@@ -1,0 +1,35 @@
+// Browser check: old saved design is kept as a version, v5 loads, joinery PDF and DXF zip download.
+import { createRequire } from 'node:module';
+import fs from 'node:fs';
+const { chromium } = createRequire(import.meta.url)('/opt/node-tools/node_modules/playwright/index.js');
+const out = process.argv[2] || '/tmp';
+const browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const ctx = await browser.newContext({ viewport: { width: 1400, height: 860 }, acceptDownloads: true });
+const page = await ctx.newPage();
+const errs = [];
+page.on('pageerror', e => errs.push('pageerror: ' + e.message));
+page.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });
+const url = 'file://' + process.cwd() + '/dist/index.html';
+await page.goto(url);
+await page.evaluate(() => localStorage.setItem('cabinet-designer.doc.v1', JSON.stringify({ version: 1, name: 'old', parts: [{ id: 'a', name: 'Old box', kind: 'box', pos: [0, 0, 0], size: [100, 100, 100] }] })));
+await page.reload(); await page.waitForTimeout(2000);
+console.log('doc', await page.evaluate(() => [app.doc.name, app.doc.parts.length, app.variants.map(v => v.name), localStorage.getItem('cabinet-designer.doc.v1')]));
+await page.screenshot({ path: out + '/30-v5.png' });
+await page.click('#tabs button:has-text("File")'); await page.waitForTimeout(200);
+console.log('link', await page.inputValue('#fLink'));
+const [pdf] = await Promise.all([page.waitForEvent('download'), page.click('#fPdf')]);
+await pdf.saveAs(out + '/ui-pack.pdf');
+console.log('pdf', pdf.suggestedFilename(), fs.statSync(out + '/ui-pack.pdf').size, await page.textContent('#fJoinInfo'));
+const [z] = await Promise.all([page.waitForEvent('download'), page.click('#fDxf')]);
+await z.saveAs(out + '/ui-panels.zip');
+console.log('zip', z.suggestedFilename(), fs.statSync(out + '/ui-panels.zip').size);
+await page.waitForTimeout(300);
+await page.screenshot({ path: out + '/31-after-export.png' });
+// inspector panel field on the L side
+await page.evaluate(() => app.select([app.doc.parts.find(p => p.name === 'Side L (lower)').id]));
+await page.waitForTimeout(200);
+console.log('panel field', await page.inputValue('#iPanel'));
+await page.click('#tabs button:has-text("Cut list")'); await page.waitForTimeout(200);
+console.log('cut list rows', await page.$$eval('#panelHost tr', r => r.length));
+console.log('errors', errs.filter(e => !/GPU stall|GL Driver/.test(e)));
+await browser.close();

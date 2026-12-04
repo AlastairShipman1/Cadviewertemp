@@ -8,7 +8,8 @@ import { runAnalysis } from '../fe/run.js';
 import * as Panels from './panels.js';
 import { ICONS } from './icons.js';
 
-const STORE = 'cabinet-designer.doc.v1';
+const STORE = 'cabinet-designer.doc.v2'; // v2: the starting design became the ledge + steel cabinet
+const OLD_STORE = 'cabinet-designer.doc.v1';
 const VSTORE = 'cabinet-designer.variants.v1';
 const store = {
   get(k) { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
@@ -34,6 +35,7 @@ export class App {
   constructor() {
     const $ = id => document.getElementById(id);
     this.$ = $;
+    this.variants = store.get(VSTORE) || [];
     this.doc = this.load();
     this.undo = [];
     this.redo = [];
@@ -41,7 +43,6 @@ export class App {
     this.settings = { thickness: 18, section: 40, diameter: 35, mass: 20, force: 200, material: 'mdf', beamMaterial: 'pine' };
     this.results = null;
     this.resultsStale = false;
-    this.variants = store.get(VSTORE) || [];
     this.compare = null;
     this.vp = new Viewport($('c'), $('overlay'));
     this.interact = new Interact(this);
@@ -55,6 +56,13 @@ export class App {
   }
 
   load() {
+    // keep a design from the earlier starting model as a saved version instead of losing it
+    const old = store.get(OLD_STORE);
+    if (old && old.parts && !store.get(STORE)) {
+      this.variants.unshift({ name: 'Earlier design (first cabinet model)', t: Date.now(), doc: old });
+      store.set(VSTORE, this.variants);
+      try { localStorage.removeItem(OLD_STORE); } catch {}
+    }
     const d = store.get(STORE);
     if (d && d.parts && d.version === 1) { d.fe = Object.assign(defaultFE(), d.fe || {}); d.loads ||= []; d.supports ||= []; d.hiddenGroups ||= []; return d; }
     return cabinetDoc();
@@ -341,6 +349,24 @@ export class App {
     const bs = (parts.length ? parts : this.doc.parts).map(bbox);
     if (!bs.length) return this.vp.frame({ min: [0, 0, 0], max: [1000, 400, 1000] }, v);
     this.vp.frame({ min: [0, 1, 2].map(i => Math.min(...bs.map(b => b.min[i]))), max: [0, 1, 2].map(i => Math.max(...bs.map(b => b.max[i]))) }, v);
+  }
+  /** Views of the whole model for the joinery pack: [{label, jpeg (binary string), w, h}]. */
+  joinerViews() {
+    const st = this.state, saved = { sel: st.selection, hover: st.hover, fe: st.feView };
+    st.selection = []; st.hover = null; st.feView = false;
+    this.vp.sync(this.doc, st); this.interact.rebuildHandles(); this.showFE();
+    const parts = this.doc.parts.filter(p => isBoard(p) && !p.hidden);
+    const bs = (parts.length ? parts : this.doc.parts).map(bbox);
+    const box = { min: [0, 1, 2].map(i => Math.min(...bs.map(b => b.min[i]))), max: [0, 1, 2].map(i => Math.max(...bs.map(b => b.max[i]))) };
+    const shots = [['3D view', 'iso', 1200, 860], ['Front', 'front', 800, 800], ['Side', 'right', 800, 800]];
+    const out = [];
+    try {
+      for (const [label, dir, w, h] of shots) out.push({ label, w, h, jpeg: atob(this.vp.snapshot(box, dir, w, h).split(',')[1]) });
+    } finally {
+      Object.assign(st, { selection: saved.sel, hover: saved.hover, feView: saved.fe });
+      this.vp.sync(this.doc, st); this.interact.rebuildHandles(); this.showFE(); this.refreshDims();
+    }
+    return out;
   }
   frameSelection() {
     const bs = this.selectedParts().map(bbox);

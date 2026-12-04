@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node test/fe.test.mjs && node build.mjs --entry=test/cabinet.test.mjs --out=dist/cab.test.mjs && node dist/cab.test.mjs"
+    "test": "node test/fe.test.mjs && node build.mjs --entry=test/cabinet.test.mjs --out=dist/cab.test.mjs && node dist/cab.test.mjs && node build.mjs --entry=test/export.test.mjs --out=dist/export.test.mjs && node dist/export.test.mjs"
   },
   "repository": {
     "type": "git",

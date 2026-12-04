@@ -5,6 +5,8 @@ import { MATERIALS, MATERIAL_KEYS } from '../fe/materials.js';
 import { moveParts, moveFace, merge, group, ungroup, distribute, mirror, rotate90, duplicate, byId } from '../model/ops.js';
 import { cabinetDoc, parseDesign } from '../model/cabinet.js';
 import { toScad, cutList, cutListCSV } from '../model/export.js';
+import { quotePdf, dxfZip } from '../export/pack.js';
+import { isPanel } from '../export/panels.js';
 import { colormap } from '../view/viewport.js';
 import { ICONS } from './icons.js';
 
@@ -224,6 +226,7 @@ function renderPart(app, host, p) {
     <label class="chk" style="margin-top:6px"><input type="checkbox" id="iStruct" ${p.structural ? 'checked' : ''}> Structural (carries load in the analysis)</label>
     <label class="chk"><input type="checkbox" id="iCut" ${p.op === 'cut' ? 'checked' : ''}> Cut-out (subtracts from boards it passes through)</label>
     ${field('Mass it adds (kg)', 'iMass', p.mass || 0, '', p.structural ? 'disabled title="Untick Structural to give an item a mass"' : '')}
+    ${isPanel(p) ? `<label class="fld" style="margin-top:6px"><span>Cut as one piece with (panel name)</span><input id="iPanel" value="${esc(p.panel || '')}" placeholder="e.g. Side L"></label><div class="small muted">Flat parts with the same panel name are cut from one board, such as the two halves of an L-shaped side.</div>` : ''}
     <label class="fld" style="margin-top:6px"><span>Notes</span><textarea id="iNotes">${esc(p.notes)}</textarea></label>
     <label class="chk"><input type="checkbox" id="iLock" ${p.locked ? 'checked' : ''}> Locked (never moves)</label>
     ${res ? `<div class="card small"><b>Analysis</b><div class="kv"><span class="muted">Moves up to</span><b>${res.maxDisp.toFixed(2)} mm</b><span class="muted">Long-term (creep)</span><b>${res.longTerm.toFixed(2)} mm</b><span class="muted">Peak stress</span><b>${res.maxStress.toFixed(2)} MPa</b><span class="muted">Safety factor</span><b class="${res.sf < 3 ? 'bad' : ''}">${fmtSF(res.sf)}</b></div></div>` : ''}
@@ -256,6 +259,7 @@ function renderPart(app, host, p) {
   $('iCut').addEventListener('change', e => edit(app, () => { p.op = e.target.checked ? 'cut' : 'solid'; if (p.op === 'cut') { p.structural = false; p.group = 'cut'; } else if (p.group === 'cut') p.group = 'custom'; }));
   bindExpr(host, 'iMass', v => edit(app, () => { p.mass = Math.max(0, v); }));
   $('iNotes').addEventListener('change', e => edit(app, () => { p.notes = e.target.value; }));
+  if ($('iPanel')) $('iPanel').addEventListener('change', e => edit(app, () => { const v = e.target.value.trim(); if (v) p.panel = v; else delete p.panel; }));
   $('iLock').addEventListener('change', e => edit(app, () => { p.locked = e.target.checked; }));
   $('aDup').addEventListener('click', () => app.duplicateSel());
   $('aMir').addEventListener('click', () => mirrorSel(app, [p.id]));
@@ -501,15 +505,16 @@ const OK_EXT = /\.(txt|json|md|csv|html|svg)$/i;
 let dlNs;
 function download(app, name, text, type) {
   // Inside a Claude artifact, files go through the platform's downloads capability.
+  const fallback = () => typeof text === 'string' ? showText(app, name, text) : app.toast('This view cannot save files; open the designer in a browser');
   const c = window.claude;
   if (c && typeof c.use === 'function') {
     if (!OK_EXT.test(name)) name += '.txt';
     (dlNs || (dlNs = c.use('downloads'))).then(ns => {
-      if (!ns) return showText(app, name, text);
+      if (!ns) return fallback();
       ns.save({ filename: name, data: text }).then(
         r => { if (r && r.status === 'saved') app.toast('Saved ' + name); },
-        e => { if (!e || e.code !== 'declined') showText(app, name, text); });
-    }, () => showText(app, name, text));
+        e => { if (!e || e.code !== 'declined') fallback(); });
+    }, fallback);
     return;
   }
   try {
@@ -517,7 +522,7 @@ function download(app, name, text, type) {
     a.href = URL.createObjectURL(new Blob([text], { type }));
     a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
-  } catch { showText(app, name, text); }
+  } catch { fallback(); }
 }
 function showText(app, title, text) {
   const d = document.createElement('div');
@@ -549,17 +554,32 @@ function renderFile(app, host) {
     <h3>Open a design</h3>
     <textarea id="fPaste" placeholder="Paste a design file, or the whole source of a TV cabinet viewer page"></textarea>
     <div class="btns"><button type="button" id="fLoad">Open pasted design</button><label class="fld" style="flex:1"><span>or choose a file</span><input type="file" id="fFile" accept=".json,.html,.htm,.txt"></label></div>
+    <h3>For joiners</h3>
+    <p class="small muted" style="margin:0 0 8px">For first-round quotes, send the PDF and the viewer link. If a joiner asks for CAD, send the DXF panel outlines for their CNC.</p>
+    <label class="fld"><span>Viewer link, printed on the PDF</span><input id="fLink" type="url" placeholder="https://claude.ai/artifact/…" value="${esc((app.doc.meta && app.doc.meta.viewerLink) || '')}"></label>
+    <p class="small muted" style="margin:4px 0 0">Share that artifact from Claude first, so the joiner can open it.</p>
+    <div class="btns"><button type="button" class="primary" id="fPdf">Quote pack (PDF)</button><button type="button" id="fDxf">DXF panels (.zip)</button></div>
+    <p class="small muted" id="fJoinInfo"></p>
     <h3>Export</h3>
     <div class="btns"><button type="button" id="fScad">Copy OpenSCAD</button><button type="button" id="fScadD">Download .scad</button></div>
     <p class="small muted">Inside Claude the OpenSCAD file is saved as <code>.scad.txt</code>: remove the <code>.txt</code> before opening it.</p>
     <h3>Start again</h3>
-    <div class="btns"><button type="button" id="fReset">Reload the original TV cabinet</button><button type="button" id="fNew">Blank design</button></div>
+    <div class="btns"><button type="button" id="fReset">Reload the starting cabinet</button><button type="button" id="fNew">Blank design</button></div>
     <p class="small muted">Both can be undone with Ctrl+Z.</p>`;
   const $ = id => host.querySelector('#' + id);
   const json = () => JSON.stringify(app.doc, null, 1);
   const fname = () => (app.doc.name || 'design').replace(/[^\w-]+/g, '-').toLowerCase();
   $('fCopy').addEventListener('click', () => copy(app, json(), 'Design file copied'));
   $('fDown').addEventListener('click', () => download(app, fname() + '.json', json(), 'application/json'));
+  $('fLink').addEventListener('change', e => { app.doc.meta = { ...(app.doc.meta || {}), viewerLink: e.target.value.trim() }; app.save(); });
+  $('fPdf').addEventListener('click', () => {
+    let views = [];
+    try { views = app.joinerViews(); } catch (err) { console.warn('views', err); }
+    const { bytes, schedule } = quotePdf(app.doc, { views, link: (app.doc.meta && app.doc.meta.viewerLink) || '' });
+    $('fJoinInfo').textContent = `${schedule.length} panel types, ${schedule.reduce((s, g) => s + g.qty, 0)} pieces.`;
+    download(app, fname() + '-joinery-pack.pdf', bytes, 'application/pdf');
+  });
+  $('fDxf').addEventListener('click', () => download(app, fname() + '-dxf-panels.zip', dxfZip(app.doc), 'application/zip'));
   $('fScad').addEventListener('click', () => copy(app, toScad(app.doc), 'OpenSCAD copied'));
   $('fScadD').addEventListener('click', () => download(app, fname() + '.scad', toScad(app.doc), 'text/plain'));
   $('fLoad').addEventListener('click', () => { try { loadDoc(app, parseDesign($('fPaste').value)); app.toast('Design opened'); } catch (e) { app.toast('That is not a design file'); } });
@@ -567,7 +587,7 @@ function renderFile(app, host) {
     const f = e.target.files[0]; if (!f) return;
     try { loadDoc(app, parseDesign(await f.text())); app.toast('Design opened'); } catch { app.toast('That is not a design file'); }
   });
-  $('fReset').addEventListener('click', () => { loadDoc(app, cabinetDoc()); app.toast('Original cabinet loaded'); });
+  $('fReset').addEventListener('click', () => { loadDoc(app, cabinetDoc()); app.toast('Starting cabinet loaded'); });
   $('fNew').addEventListener('click', () => {
     const d = emptyDoc();
     d.parts.push(makePart({ name: 'Side L', pos: [0, 0, 0], size: [18, 350, 900], group: 'carcass' }), makePart({ name: 'Side R', pos: [782, 0, 0], size: [18, 350, 900], group: 'carcass' }),
